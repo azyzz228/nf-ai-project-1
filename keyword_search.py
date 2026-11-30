@@ -26,6 +26,19 @@ for word in raw_stopwords:
     word = word.translate(punctuation_table)
     stopwords.add(word)
 
+def search(query: str, limit = 10):
+    build_command()
+
+    idx = InvertedIndex()
+    idx.load()
+
+    top_scores: dict[int, float] = idx.bm25_search(query, limit)
+
+    index: float = 1
+    for id, score in top_scores.items():
+        print(f"{index}. ({id}) {idx.docmap[id]['title']} - Score: {score:.2f}")
+        index += 1
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Keyword Search CLI")
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
@@ -147,7 +160,6 @@ def main() -> None:
         case _:
             parser.print_help()
 
-
 def build_command():
     idx = InvertedIndex()
     idx.build()
@@ -242,44 +254,44 @@ class InvertedIndex:
     def build(self):
         data = load_movies()
 
-        for movie in data["movies"]:
-            self.__add_document(movie["id"], f"{movie['title']} {movie['description']}")
+        for movie in data:
+            self.__add_document(movie["id"], f"{movie['title']} {movie['description']} {movie['genres']}")
             self.docmap[movie["id"]] = movie
 
     def save(self) -> None:
-        with open("./cache/index.pkl", "wb") as file:
+        with open("./data/index.pkl", "wb") as file:
             pickle.dump(self.index, file)
 
-        with open("./cache/docmap.pkl", "wb") as file:
+        with open("./data/docmap.pkl", "wb") as file:
             pickle.dump(self.docmap, file)
 
-        with open("./cache/term_frequencies.pkl", "wb") as file:
+        with open("./data/term_frequencies.pkl", "wb") as file:
             pickle.dump(self.term_frequencies, file)
 
-        with open("./cache/doc_lengths.pkl", "wb") as file:
+        with open("./data/doc_lengths.pkl", "wb") as file:
             pickle.dump(self.doc_lengths, file)
 
     def load(self) -> None:
         try:
-            with open("./cache/index.pkl", "rb") as file:
+            with open("./data/index.pkl", "rb") as file:
                 self.index = pickle.load(file)
         except FileNotFoundError:
             raise RuntimeError("File for index.pkl not Found")
 
         try:
-            with open("./cache/docmap.pkl", "rb") as file:
+            with open("./data/docmap.pkl", "rb") as file:
                 self.docmap = pickle.load(file)
         except FileNotFoundError:
             raise RuntimeError("docmap.pkl not Found")
 
         try:
-            with open("./cache/term_frequencies.pkl", "rb") as file:
+            with open("./data/term_frequencies.pkl", "rb") as file:
                 self.term_frequencies = pickle.load(file)
         except FileNotFoundError:
             raise RuntimeError("term_frequencies.pkl not Found")
 
         try:
-            with open("./cache/doc_lengths.pkl", "rb") as file:
+            with open("./data/doc_lengths.pkl", "rb") as file:
                 self.doc_lengths = pickle.load(file)
         except FileNotFoundError:
             raise RuntimeError("doc_lengths.pkl not Found")
@@ -302,7 +314,7 @@ def get_bm25tf_score(doc_id: int, term: str, k1: float, b: float) -> float:
     return idx.get_bm25_tf(doc_id, tokenized_term, k1, b)
 
 def load_movies():
-    with open("./data/movies.json", "r") as db:
+    with open("./data/films.json", "r") as db:
         data = json.load(db)
 
     return data
