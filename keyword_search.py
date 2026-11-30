@@ -31,17 +31,8 @@ def search(query: str, limit = 3):
 
     top_scores: dict[int, float] = idx.bm25_search(query, limit)
 
-    index = 0
-    result = []
-
-    for id, score in top_scores.items():
-        if index > 2:
-            break
-        if score > 0:
-            result.append(idx.docmap[id])
-        index += 1
-
-    return result
+    # bm25_search already keeps only the top `limit`; drop docs with no matching term.
+    return [idx.docmap[id] for id, score in top_scores.items() if score > 0]
 
     # for id, score in top_scores.items():
     #     print(f"{index}. ({id}) {idx.docmap[id]['title']} - Score: {score:.2f}")
