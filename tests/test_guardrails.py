@@ -1,8 +1,8 @@
 import pytest
 
 import guardrails
-from guardrails import check_input, check_output
-from schemas import RefinedQuery
+from guardrails import check_input, check_output, check_picks
+from schemas import FilmPick, PickResult, RefinedQuery
 
 
 def refined(status="ok", query="Kazakhstan crime drama", reason="valid", why=""):
@@ -96,3 +96,74 @@ def test_check_output_rejects_empty_query():
 def test_check_output_applies_query_rules(query, reason):
     _, problem = check_output(refined(query=query))
     assert problem == f"model query rejected: {reason}"
+
+
+
+@pytest.mark.parametrize("query, char", [
+    ("казахский криминал", "к"),
+    ("Kazakhstan crime қылмыс", "қ"),
+    ("Kazakhstan crimе", "е"),  # Cyrillic "е" mixed into an English word
+])
+def test_check_output_rejects_non_english_query(query, char):
+    _, problem = check_output(refined(query=query))
+    assert problem == f"model query is not in English: character '{char}'"
+
+
+def test_check_output_allows_latin_diacritics_in_query():
+    assert check_output(refined(query="Amélie French comedy"))[1] is None
+
+
+def test_check_output_query_rules_run_before_english_check():
+    _, problem = check_output(refined(query="<криминал>"))
+    assert problem == "model query rejected: tags are not allowed"
+
+# --- check_picks -------------------------------------------------------------
+
+def picks_result(reason="kz-02 excluded: not a crime movie.", whys=("Kazakh crime drama.",), status="ok"):
+    picks = [FilmPick(film_id=f"kz-0{i + 1}", why=why) for i, why in enumerate(whys)]
+    return PickResult(status=status, reason=reason, picks=picks)
+
+
+def test_check_picks_accepts_english():
+    answer = picks_result()
+    assert check_picks(answer) == (answer, None)
+
+
+def test_check_picks_accepts_no_match_with_empty_picks():
+    answer = picks_result(reason="No candidate is an Uzbek movie.", whys=(), status="no_match")
+    assert check_picks(answer) == (answer, None)
+
+
+@pytest.mark.parametrize("text", [
+    "Amélie is a French comedy.",
+    "The youth of Temüjin.",
+    "Léon: The Professional, 1994, 110 minutes.",
+])
+def test_check_picks_allows_latin_diacritics_from_titles(text):
+    assert check_picks(picks_result(whys=(text,)))[1] is None
+
+
+@pytest.mark.parametrize("value", [None, {"status": "ok"}, refined()])
+def test_check_picks_rejects_wrong_type(value):
+    assert check_picks(value) == (None, "model output is not a PickResult")
+
+
+@pytest.mark.parametrize("reason, char", [
+    ("Фильм казахский.", "Ф"),
+    ("kz-02 excluded: қазақ", "қ"),
+    ("Uzbek movie 電影", "電"),
+])
+def test_check_picks_rejects_non_english_reason(reason, char):
+    _, problem = check_picks(picks_result(reason=reason))
+    assert problem == f"reason is not in English: character '{char}'"
+
+
+def test_check_picks_rejects_non_english_why_and_names_the_pick():
+    _, problem = check_picks(picks_result(whys=("Kazakh crime drama.", "Криминальный фильм.")))
+    assert problem == "picks[1].why is not in English: character 'К'"
+
+
+def test_check_picks_rejects_single_mixed_in_letter():
+    # Cyrillic "о" looks like Latin "o".
+    _, problem = check_picks(picks_result(reason="Gооd match."))
+    assert problem == "reason is not in English: character 'о'"

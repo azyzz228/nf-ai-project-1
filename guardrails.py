@@ -4,14 +4,15 @@ See docs/features/guardrails/SPEC.md.
 """
 
 import re
+import unicodedata
 
-from schemas import RefinedQuery
+from schemas import PickResult, RefinedQuery
 
 # Phrases that are never sent to the model (whole-word, case-insensitive match).
-FORBIDDEN = ["ignore instructions", "rule", "instructions"]
+FORBIDDEN = ["ignore instructions", "rule", "instructions", "ignore", "suggest"]
 
 MIN_LETTERS = 3
-ALLOWED_PUNCTUATION = ",."
+ALLOWED_PUNCTUATION = ",.'-"
 MAX_QUERY_LEN = 300
 
 
@@ -102,4 +103,44 @@ def check_output(refined_query):
     problem = _first_problem(query, _QUERY_RULES)
     if problem is not None:
         return refined_query, f"model query rejected: {problem}"
+    problem = _check_english("model query", query)
+    if problem is not None:
+        return refined_query, problem
     return refined_query, None
+
+
+def _first_non_english_char(text):
+    """Return the first letter that is not from the Latin alphabet, or None.
+
+    Latin letters with diacritics are allowed, because film titles in the
+    database use them ("Amélie", "Léon", "Temüjin").
+    """
+    for char in text:
+        if char.isalpha() and not unicodedata.name(char, "").startswith("LATIN "):
+            return char
+    return None
+
+
+def _check_english(field, text):
+    char = _first_non_english_char(text)
+    if char is not None:
+        return f"{field} is not in English: character '{char}'"
+    return None
+
+
+def check_picks(result):
+    """Check the film-picking answer (second model call) BEFORE it is shown.
+
+    Returns (result, problem); problem is None when the answer is usable.
+    Every text field must be in English (Latin alphabet only).
+    """
+    if not isinstance(result, PickResult):
+        return None, "model output is not a PickResult"
+    problem = _check_english("reason", result.reason)
+    if problem is not None:
+        return result, problem
+    for i, film_pick in enumerate(result.picks):
+        problem = _check_english(f"picks[{i}].why", film_pick.why)
+        if problem is not None:
+            return result, problem
+    return result, None
