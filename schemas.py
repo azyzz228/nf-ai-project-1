@@ -8,3 +8,14 @@ class RefinedQuery(BaseModel):
     reason: str
     query: str
     why: str
+
+
+class FilmPick(BaseModel):
+    film_id: str
+    why: str
+
+
+class PickResult(BaseModel):
+    status: Literal["ok", "no_match"]
+    reason: str
+    picks: list[FilmPick]
