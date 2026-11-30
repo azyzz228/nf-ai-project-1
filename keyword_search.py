@@ -5,8 +5,6 @@ from typing import Any, Counter
 from nltk.corpus.reader.wordnet import math
 from nltk.stem import PorterStemmer
 
-from collections import Counter
-
 import pickle
 
 stemmer = PorterStemmer()
@@ -27,10 +25,9 @@ for word in raw_stopwords:
     stopwords.add(word)
 
 def search(query: str, limit = 10):
-    build_command()
-
     idx = InvertedIndex()
-    idx.load()
+    idx.build()
+    idx.save()
 
     top_scores: dict[int, float] = idx.bm25_search(query, limit)
 
@@ -38,134 +35,6 @@ def search(query: str, limit = 10):
     for id, score in top_scores.items():
         print(f"{index}. ({id}) {idx.docmap[id]['title']} - Score: {score:.2f}")
         index += 1
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Keyword Search CLI")
-    subparsers = parser.add_subparsers(dest="command", help="Available commands")
-
-    search_parser = subparsers.add_parser("search", help="Search movies using keywords")
-    search_parser.add_argument("query", type=str, help="Search query")
-
-    subparsers.add_parser("build", help="Build InvertedIndex")
-
-    tf_parser = subparsers.add_parser("tf", help="Get the Term frequency for the term in document")
-    tf_parser.add_argument("document_id", type=int, help="Document id")
-    tf_parser.add_argument("term", type=str, help="Term")
-
-    idf_parser = subparsers.add_parser("idf", help="Inverted document frequency")
-    idf_parser.add_argument("term", type=str, help="Term")
-
-    tf_idf = subparsers.add_parser("tfidf", help="Get the Term frequency for the term in document")
-    tf_idf.add_argument("document_id", type=int, help="Document id")
-    tf_idf.add_argument("term", type=str, help="Term")
-
-    bm25_idf_parser = subparsers.add_parser("bm25idf", help="Get BM25 IDF score for a given term")
-    bm25_idf_parser.add_argument("term", type=str, help="Term")
-
-    bm25_tf_parser = subparsers.add_parser("bm25tf", help="Get BM25 TF score for a given term")
-    bm25_tf_parser.add_argument("document_id", type=int, help="Document id")
-    bm25_tf_parser.add_argument("term", type=str, help="Term")
-    bm25_tf_parser.add_argument("k1", type=float, nargs="?", default=BM_K1, help="Tunable K1")
-    bm25_tf_parser.add_argument("b", type=float, nargs="?", default=BM_B, help="Tunable b parameter")
-
-    bm25search = subparsers.add_parser("bm25search", help="Search movies using full BM25 scoring")
-    bm25search.add_argument("query", type=str, help="Search query")
-
-    args = parser.parse_args()
-
-    match args.command:
-        case "search":
-            # print the search query here
-            print(f"Searching for: {args.query}")
-
-            idx = InvertedIndex()
-            idx.load()
-
-            tokenized_query = tokenize_text(args.query, stopwords, stemmer)
-
-            result_ids: set[int] = set()
-
-            for w in tokenized_query:
-                ids = idx.get_documents(w)
-
-                for i in ids:
-                    result_ids.add(i)
-                    if len(result_ids) >= 5:
-                        break
-
-            for id in result_ids:
-                movie = idx.docmap[id]
-
-                print(f"{movie["title"]} {movie["id"]}")
-
-        case "build":
-            build_command()
-
-        case "tf":
-            idx = InvertedIndex()
-            idx.load()
-
-            document_id: int = args.document_id
-            term: str = get_single_token(args.term)
-            print(idx.get_tf(document_id, term))
-
-        case "idf":
-            idx = InvertedIndex()
-            idx.load()
-
-            term = get_single_token(args.term)
-
-            total_documents_count = len(idx.docmap.keys())
-            term_match_document_count = len(idx.index.get(term, []))
-
-            idf_score: float = math.log( (total_documents_count + 1) / (term_match_document_count + 1))
-
-            print(f"Inverse document frequency of '{args.term}': {idf_score:.2f}")
-
-        case "tfidf":
-            idx = InvertedIndex()
-            idx.load()
-
-            document_id: int = args.document_id
-            term = get_single_token(args.term)
-
-            tf = idx.get_tf(document_id, term)
-
-            total_documents_count = len(idx.docmap.keys())
-            term_match_documents_count = len(idx.index[term])
-            idf = math.log( (total_documents_count + 1) / (term_match_documents_count + 1))
-
-            tf_idf = tf * idf
-            print(f"TF-IDF score of '{args.term}' in document '{args.document_id}': {tf_idf:.2f}")
-
-        case "bm25idf":
-            bm25idf = get_bm25idf_score(args.term)
-            print(f"BM25 IDF score of '{args.term}': {bm25idf:.2f}")
-
-        case "bm25tf":
-            bm25tf = get_bm25tf_score(args.document_id, args.term, args.k1, args.b)
-            print(f"BM25 TF score of '{args.term}' in document '{args.document_id}': {bm25tf:.2f}")
-
-        case "bm25search":
-            idx = InvertedIndex()
-            idx.load()
-
-            top_scores: dict[int, float] = idx.bm25_search(args.query, 5)
-
-            index: float = 1
-            for id, score in top_scores.items():
-                print(f"{index}. ({id}) {idx.docmap[id]['title']} - Score: {score:.2f}")
-                index += 1
-
-        case _:
-            parser.print_help()
-
-def build_command():
-    idx = InvertedIndex()
-    idx.build()
-    idx.save()
-    # return idx.get_documents("merida")
-
 
 class InvertedIndex:
     def __init__(self):
@@ -255,7 +124,7 @@ class InvertedIndex:
         data = load_movies()
 
         for movie in data:
-            self.__add_document(movie["id"], f"{movie['title']} {movie['description']} {movie['genres']}")
+            self.__add_document(movie["id"], f"{movie['title']} {movie['description']} {movie['genres']} {movie['languages']}")
             self.docmap[movie["id"]] = movie
 
     def save(self) -> None:
