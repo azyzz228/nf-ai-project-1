@@ -24,17 +24,28 @@ for word in raw_stopwords:
     word = word.translate(punctuation_table)
     stopwords.add(word)
 
-def search(query: str, limit = 10):
+def search(query: str, limit = 3):
     idx = InvertedIndex()
     idx.build()
     idx.save()
 
     top_scores: dict[int, float] = idx.bm25_search(query, limit)
 
-    index: float = 1
+    index = 0
+    result = []
+
     for id, score in top_scores.items():
-        print(f"{index}. ({id}) {idx.docmap[id]['title']} - Score: {score:.2f}")
+        if index > 2:
+            break
+        if score > 0:
+            result.append(idx.docmap[id])
         index += 1
+
+    return result
+
+    # for id, score in top_scores.items():
+    #     print(f"{index}. ({id}) {idx.docmap[id]['title']} - Score: {score:.2f}")
+    #     index += 1
 
 class InvertedIndex:
     def __init__(self):
@@ -124,7 +135,7 @@ class InvertedIndex:
         data = load_movies()
 
         for movie in data:
-            self.__add_document(movie["id"], f"{movie['title']} {movie['description']} {movie['genres']} {movie['languages']}")
+            self.__add_document(movie["id"], f"{movie['title']} {movie['description']} {movie['genres']} {movie['countries']} {movie['languages']}")
             self.docmap[movie["id"]] = movie
 
     def save(self) -> None:
