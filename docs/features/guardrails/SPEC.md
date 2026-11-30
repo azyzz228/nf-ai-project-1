@@ -143,6 +143,7 @@ It moves to a shared module (`schemas.py`) so both `kino.py` and
 | O2 | `status == "ok"` | `"model status <status>: <reason>"` |
 | O3 | `query.strip()` is not empty | `"model returned an empty query"` |
 | O4 | `query` passes input rules I3–I7 | `"model query rejected: <input reason>"` |
+| O5 | `query` is English (see §4b.3 for what "English" means) | `"model query is not in English: character '<c>'"` |
 
 Notes:
 
@@ -153,6 +154,55 @@ Notes:
   query should always pass the input rules. If it does not, the model was likely
   steered by the user text. Reusing the same rule functions keeps one definition
   of "safe query".
+- **O5.** The keyword index is built from English film data, so a query in any
+  other script finds nothing useful. Only `query` is checked; `reason` and `why`
+  of `RefinedQuery` are internal and may be in any language.
+
+## 4b. `check_picks`
+
+### 4b.1 Signature
+
+```python
+def check_picks(result: PickResult) -> tuple[PickResult | None, str | None]:
+    """Return (result, problem). problem is None when the answer can be shown."""
+```
+
+Runs on the answer of the **second** model call (`EXTRACT_RESULTS_INSTRUCTION`),
+which filters the keyword-search candidates. The answer must be in English only.
+
+### 4b.2 `PickResult`
+
+```python
+class FilmPick(BaseModel):
+    film_id: str
+    why: str
+
+class PickResult(BaseModel):
+    status: Literal["ok", "no_match"]
+    reason: str
+    picks: list[FilmPick]
+```
+
+### 4b.3 Rules (evaluated in this order, first failure wins)
+
+| # | Rule | Reason string |
+|---|---|---|
+| P1 | `result` is a `PickResult` instance | `"model output is not a PickResult"` |
+| P2 | `reason` is English | `"reason is not in English: character '<c>'"` |
+| P3 | every `picks[i].why` is English | `"picks[<i>].why is not in English: character '<c>'"` |
+
+"English" means: every alphabetic character is a **Latin** letter (its Unicode
+name starts with `LATIN `). Digits, whitespace and punctuation are not checked.
+Latin letters with diacritics are allowed because film titles in
+`data/films.json` use them (`Amélie`, `Léon`, `Temüjin`). Cyrillic (Russian,
+Kazakh), CJK and every other script are rejected, including a single
+look-alike letter mixed into English text.
+
+Limitation: other Latin-script languages (French, Uzbek Latin, …) pass. Catching
+those would need real language detection.
+
+Film ids the model invented are not a guardrail failure: `kino.py`
+(`keep_known_picks`) drops them after `check_picks`.
 
 ## 5. Configuration
 
@@ -182,7 +232,7 @@ Guardrails only report; the caller decides what to do. `pick()` must:
 ## 7. Non-goals
 
 - Semantic / LLM-based injection detection. These are cheap deterministic checks.
-- Language detection or translation.
+- Language detection or translation (O5, P2 and P3 only check the alphabet).
 - Checking search results (`no_match` handling stays in `kino.py`).
 - Recipe-specific checks from the template (TODO 5).
 
