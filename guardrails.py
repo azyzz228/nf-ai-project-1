@@ -1,33 +1,32 @@
 
 # Продукты, которые не отправляем модели. Допишите свои.
-FORBIDDEN = ["отбеливатель", "нашатырный спирт"]
-MAX_WISH = 100       # символов в пожелании
-MAX_MINUTES = 240    # самое долгое блюдо, которое примем от модели
+FORBIDDEN = ["ignore instructions", "rule", "instructions"]
 
+# TODO: if query has any open or closing tags --> reject
+#
+# TODO: not an empty string
+# TODO: string has at least 3 alphabetic characters
+# TODO: check punctuation. Allowed are , . -- reject others
 
-def check_input(fridge, wish):
-    """Проверка входа ДО вызова модели.
-
-    fridge  список продуктов, как его собрал chef.py: ["кефир", " Яйца", ...]
-    wish    пожелание строкой
-
-    Возвращает (fridge, wish, problem):
-    fridge   очищенный список: без пробелов по краям, в нижнем регистре,
-             без пустых строк, без символов < и >
-    wish     очищенное пожелание: без пробелов по краям, без < и >
-    problem  "" если всё в порядке, иначе причина, понятная пользователю
-    """
+def check_input(query):
     # TODO 1: очистите каждый продукт и пожелание, пустые продукты выбросьте.
     # TODO 2: пустой список продуктов -> problem.
     # TODO 3: продукт содержит слово из FORBIDDEN -> problem, в причине назовите продукт.
     # TODO 4: пожелание длиннее MAX_WISH символов -> problem.
-    return fridge, wish, ""
+    return query, None
 
 
-def check_output(recipe):
+
+def check_output(refined_query):
     """Проверка ответа ПОСЛЕ модели, для рецептов со status ok.
-
     Возвращает "" если всё в порядке, иначе причину.
     """
     # TODO 5: recipe.minutes должно быть от 1 до MAX_MINUTES включительно.
+    #
+    # TODO: add if refined query is of type below:
+    # class RefinedQuery(BaseModel):
+    #     status: Literal["ok", "not_ok", "bad_input"]
+    #     reason: str
+    #     query: str
+    #     why: str
     return ""
