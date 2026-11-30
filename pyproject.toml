@@ -8,4 +8,5 @@ dependencies = [
     "openai==3.41.0",
     "pydantic>=2.14.2",
     "python-dotenv>=1.2.4",
+    "nltk==3.9.1",
 ]
