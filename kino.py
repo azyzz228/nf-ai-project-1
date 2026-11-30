@@ -117,7 +117,7 @@ and uz-03 (Uzbekistan, crime):
 
 CANDIDATE_FIELDS = ("id", "title", "year", "minutes", "genres", "countries", "languages", "description")
 
-def log(model, request, outcome, started, completion=None):
+def log(model, request, outcome, started, completion=None, picks=None):
     row = {
         "time": time.strftime("%H:%M:%S"),
         "model": model,
@@ -125,6 +125,8 @@ def log(model, request, outcome, started, completion=None):
         "outcome": outcome,
         "seconds": round(time.time() - started, 1),
     }
+    if picks is not None:
+        row["picks"] = picks
     if completion:
         usage = completion.usage
         price_in, price_out = PRICE.get(model, (0, 0))
@@ -183,7 +185,8 @@ def pick(client, model, user_input, effort="none", instructions=INSTRUCTIONS):
     result = keep_known_picks(result, candidates)
     print(result.model_dump_json(indent=2))
 
-    return log(model, data, f"ok_extract_results_{result.status}", started, completion)
+    return log(model, data, f"ok_extract_results_{result.status}", started, completion,
+               picks=[p.film_id for p in result.picks])
 
 
 def ask(client, model, instructions, data, response_format, effort, started):
